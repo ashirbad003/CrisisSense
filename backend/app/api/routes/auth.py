@@ -1,0 +1,58 @@
+from fastapi import APIRouter, Depends, HTTPException, status
+from sqlalchemy.orm import Session
+from app.database.session import get_db
+from app.models.models import User
+from app.schemas.schemas import LoginRequest, TokenResponse, UserCreateRequest
+from app.security.auth import (
+    verify_password,
+    hash_password,
+    create_access_token,
+    get_current_user,
+    require_role,
+)
+
+router = APIRouter(prefix="/api/v1/auth", tags=["Authentication"])
+
+
+@router.post("/login", response_model=TokenResponse)
+def login(payload: LoginRequest, db: Session = Depends(get_db)):
+    user = db.query(User).filter(User.username == payload.username).first()
+    if not user or not verify_password(payload.password, user.hashed_password):
+        raise HTTPException(
+            status_code=status.HTTP_401_UNAUTHORIZED,
+            detail="Invalid username or password",
+        )
+    if not user.is_active:
+        raise HTTPException(status_code=status.HTTP_403_FORBIDDEN, detail="Inactive user")
+
+    token = create_access_token({"sub": user.username, "role": user.role})
+    return TokenResponse(access_token=token, role=user.role, username=user.username)
+
+
+@router.post("/register", status_code=status.HTTP_201_CREATED)
+def register_user(
+    payload: UserCreateRequest,
+    db: Session = Depends(get_db),
+    _: User = Depends(require_role(["admin"])),
+):
+    if db.query(User).filter((User.username == payload.username) | (User.email == payload.email)).first():
+        raise HTTPException(status_code=400, detail="Username or email already exists")
+    user = User(
+        username=payload.username,
+        email=payload.email,
+        hashed_password=hash_password(payload.password),
+        role=payload.role,
+    )
+    db.add(user)
+    db.commit()
+    return {"username": user.username, "role": user.role}
+
+
+@router.get("/me")
+def get_me(current_user: User = Depends(get_current_user)):
+    return {
+        "id": current_user.id,
+        "username": current_user.username,
+        "email": current_user.email,
+        "role": current_user.role,
+    }
