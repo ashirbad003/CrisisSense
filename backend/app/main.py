@@ -68,6 +68,35 @@ def seed_defaults():
         db.close()
 
 
+def provision_production_accounts():
+    """Provision initial operator/admin accounts in production from env vars if not already present."""
+    if not (
+        (settings.BOOTSTRAP_OPERATOR_USERNAME and settings.BOOTSTRAP_OPERATOR_PASSWORD)
+        or (settings.BOOTSTRAP_ADMIN_USERNAME and settings.BOOTSTRAP_ADMIN_PASSWORD)
+    ):
+        return
+    db = SessionLocal()
+    try:
+        for uname, pwd, role in [
+            (settings.BOOTSTRAP_ADMIN_USERNAME, settings.BOOTSTRAP_ADMIN_PASSWORD, "admin"),
+            (settings.BOOTSTRAP_OPERATOR_USERNAME, settings.BOOTSTRAP_OPERATOR_PASSWORD, "operator"),
+        ]:
+            uname = uname.strip()
+            if uname and pwd and len(pwd) >= 8:
+                if not db.query(User).filter(User.username == uname).first():
+                    db.add(
+                        User(
+                            username=uname,
+                            email=f"{uname}@crisissense.local",
+                            hashed_password=hash_password(pwd),
+                            role=role,
+                        )
+                    )
+        db.commit()
+    finally:
+        db.close()
+
+
 @asynccontextmanager
 async def lifespan(app: FastAPI):
     if settings.APP_ENV == "production" and settings.SECRET_KEY.startswith("dev-only"):
@@ -75,6 +104,8 @@ async def lifespan(app: FastAPI):
     Base.metadata.create_all(bind=engine)
     if settings.APP_ENV != "production":
         seed_defaults()
+    else:
+        provision_production_accounts()
     yield
 
 
