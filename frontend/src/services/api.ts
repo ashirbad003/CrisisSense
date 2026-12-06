@@ -43,6 +43,11 @@ export const api = {
       method: "POST",
       body: JSON.stringify({ username, password }),
     }),
+  register: (payload: { full_name: string; username: string; email: string; password: string }) =>
+    apiFetch<{ username: string; email: string; role: string; message: string }>("/api/v1/auth/register", {
+      method: "POST",
+      body: JSON.stringify(payload),
+    }),
   getOverview: () => apiFetch<import("@/types").AnalyticsOverview>("/api/v1/analytics/overview"),
   getQueue: () => apiFetch<Record<string, import("@/types").Incident[]>>("/api/v1/incidents/queue"),
   getIncidents: (params = "") =>

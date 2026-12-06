@@ -215,3 +215,86 @@ def test_simulation_and_resources_and_analytics(client: TestClient):
     ov = client.get("/api/v1/analytics/overview", headers=headers)
     assert ov.status_code == 200
     assert "total_reports" in ov.json()
+
+
+def test_public_registration_and_email_login_and_rbac(client: TestClient):
+    import uuid
+    uid = uuid.uuid4().hex[:8]
+    uname = f"Aarav_{uid}"
+    uemail = f"Aarav_{uid}@Example.com"
+    # 1. Weak password rejected
+    res_weak = client.post(
+        "/api/v1/auth/register",
+        json={
+            "full_name": "Test Reporter",
+            "username": "reporter_1",
+            "email": "reporter1@example.com",
+            "password": "short",
+        },
+    )
+    assert res_weak.status_code == 422
+
+    # 2. Invalid email rejected
+    res_bad_email = client.post(
+        "/api/v1/auth/register",
+        json={
+            "full_name": "Test Reporter",
+            "username": "reporter_1",
+            "email": "not-an-email",
+            "password": "Password123",
+        },
+    )
+    assert res_bad_email.status_code == 422
+
+    # 3. Successful registration assigns least-privilege viewer role
+    res_ok = client.post(
+        "/api/v1/auth/register",
+        json={
+            "full_name": "Aarav Sen",
+            "username": uname,
+            "email": uemail,
+            "password": "Password123",
+        },
+    )
+    assert res_ok.status_code == 201
+    data = res_ok.json()
+    assert data["username"] == uname.lower()
+    assert data["email"] == uemail.lower()
+    assert data["role"] == "viewer"
+    assert "hashed_password" not in data
+
+    # 4. Duplicate username or email rejected with 409
+    res_dup = client.post(
+        "/api/v1/auth/register",
+        json={
+            "full_name": "Aarav Sen",
+            "username": uname.lower(),
+            "email": "other@example.com",
+            "password": "Password123",
+        },
+    )
+    assert res_dup.status_code == 409
+
+    # 5. Login with email address
+    res_email_login = client.post(
+        "/api/v1/auth/login",
+        json={"username": f"  {uemail.lower()} ", "password": "Password123"},
+    )
+    assert res_email_login.status_code == 200
+    tok = res_email_login.json()["access_token"]
+    assert res_email_login.json()["role"] == "viewer"
+
+    # 6. Login with username
+    res_user_login = client.post(
+        "/api/v1/auth/login",
+        json={"username": uname.lower(), "password": "Password123"},
+    )
+    assert res_user_login.status_code == 200
+
+    # 7. Least-privilege viewer cannot access admin endpoint
+    res_forbidden = client.post(
+        "/api/v1/auth/admin/register",
+        json={"username": "x", "email": "x@example.com", "password": "Password123", "role": "operator"},
+        headers={"Authorization": f"Bearer {tok}"},
+    )
+    assert res_forbidden.status_code == 403

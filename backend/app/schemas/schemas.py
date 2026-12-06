@@ -79,8 +79,30 @@ class TokenResponse(BaseModel):
 
 
 class LoginRequest(BaseModel):
-    username: str = Field(..., min_length=2, max_length=64)
+    username: str = Field(..., min_length=2, max_length=255)
     password: str = Field(..., min_length=4, max_length=128)
+
+
+class PublicRegisterRequest(BaseModel):
+    full_name: str = Field(..., min_length=2, max_length=120)
+    username: str = Field(..., min_length=3, max_length=64, pattern=r"^[a-zA-Z0-9_.-]+$")
+    email: str = Field(..., min_length=5, max_length=255)
+    password: str = Field(..., min_length=8, max_length=128)
+
+    @field_validator("email")
+    @classmethod
+    def validate_email_format(cls, v: str) -> str:
+        val = v.strip().lower()
+        if "@" not in val or "." not in val.split("@")[-1]:
+            raise ValueError("Invalid email address format")
+        return val
+
+    @field_validator("password")
+    @classmethod
+    def validate_password_policy(cls, v: str) -> str:
+        if not any(c.isalpha() for c in v) or not any(c.isdigit() for c in v):
+            raise ValueError("Password must contain at least one letter and one number")
+        return v
 
 
 class UserCreateRequest(BaseModel):
