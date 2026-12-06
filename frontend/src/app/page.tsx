@@ -1,6 +1,7 @@
 "use client";
 
 import React, { useEffect, useState, useCallback } from "react";
+import { useRouter } from "next/navigation";
 import {
   AlertOctagon,
   BarChart3,
@@ -49,6 +50,7 @@ const SAMPLE_SIM_MESSAGES = [
 ];
 
 export default function CrisisSenseDashboard() {
+  const router = useRouter();
   const [lang, setLang] = useState<InterfaceLang>("en");
   const t = TRANSLATIONS[lang];
 
@@ -100,13 +102,22 @@ export default function CrisisSenseDashboard() {
       setTrust(trustData);
       setIsAuthenticated(true);
     } catch {
+      clearToken();
       setIsAuthenticated(false);
+      router.replace("/login");
     }
-  }, [priorityFilter, searchQuery]);
+  }, [priorityFilter, searchQuery, router]);
 
   useEffect(() => {
+    const hasToken =
+      typeof window !== "undefined" &&
+      (localStorage.getItem("crisissense_token") || sessionStorage.getItem("crisissense_token"));
+    if (!hasToken) {
+      router.replace("/login");
+      return;
+    }
     loadData();
-  }, [loadData]);
+  }, [loadData, router]);
 
   const handleLogin = async (e: React.FormEvent) => {
     e.preventDefault();
@@ -124,7 +135,13 @@ export default function CrisisSenseDashboard() {
 
   const handleLogout = () => {
     clearToken();
+    if (typeof window !== "undefined") {
+      sessionStorage.removeItem("crisissense_token");
+      sessionStorage.removeItem("crisissense_user");
+      localStorage.removeItem("crisissense_user");
+    }
     setIsAuthenticated(false);
+    router.replace("/login");
   };
 
   const handleProcessMessage = async (e: React.FormEvent) => {
